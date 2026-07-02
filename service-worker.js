@@ -25,7 +25,7 @@ const PRECACHE_URLS = [
   './icons/favicon-16.png',
   './demo/demo_1.jpg',
   './demo/demo_2.jpg',
-  './demo/demo_3.jpg',
+  './demo/demo_3.jpg'
 ];
 
 // ── Install: pre-cache all shell assets ──────────────────────────────────────

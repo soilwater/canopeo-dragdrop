@@ -6,7 +6,7 @@
 'use strict';
 
 // ── Constants ─────────────────────────────────────────────────────────
-const VERSION           = '1.0';
+const VERSION           = '1.1.1';
 const PROC_MAX_SIDE     = 8000;
 const DISPLAY_MAX_SIDE  = 800;
 const COMPACT_TARGET_PX = 1_000_000;

@@ -6,7 +6,7 @@
 'use strict';
 
 // ── Constants ─────────────────────────────────────────────────────────
-const VERSION           = '1.1.2';
+const VERSION           = '1.2.0';
 const PROC_MAX_SIDE     = 8000;
 const DISPLAY_MAX_SIDE  = 800;
 const COMPACT_TARGET_PX = 1_000_000;
@@ -506,17 +506,37 @@ function appendResultRow(r) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
     <td>${r.index}</td>
-    <td><img class="thumb" src="${r.origThumbUrl}" data-lb="${r.origLbUrl}" title="Click to zoom" /></td>
-    <td><img class="thumb" src="${r.maskThumbUrl}" data-lb="${r.maskLbUrl}" title="Click to zoom" /></td>
+    <td><img class="thumb thumb-orig" src="${r.origThumbUrl}" title="Click to zoom" /></td>
+    <td><img class="thumb thumb-mask" src="${r.maskThumbUrl}" title="Click to zoom" /></td>
     <td class="col-cover">${r.cover.toFixed(1)}<span class="pct">%</span></td>
     <td class="col-fn" title="${r.filename}">${r.filename}</td>
     <td class="hide-sm">${fv(r.datetime)}</td>
     <td class="hide-sm">${fc(r.lat)}</td>
     <td class="hide-sm">${fc(r.lon)}</td>
   `;
-  tr.querySelectorAll('[data-lb]').forEach(img =>
-    img.addEventListener('click', () => openLightbox(img.dataset.lb))
-  );
+
+  // On-demand Lightbox for Original Photo
+  tr.querySelector('.thumb-orig').addEventListener('click', async () => {
+    const prepared = await prepareImage(r.file);
+    const lbUrl = makeThumbDataUrl(prepared.dispImageData, LB_MAX_SIDE, 'image/jpeg', 0.88);
+    openLightbox(lbUrl);
+  });
+
+  // On-demand Lightbox for Mask
+  tr.querySelector('.thumb-mask').addEventListener('click', async () => {
+    const prepared = await prepareImage(r.file);
+    let labels = classifyPixels(prepared.procImageData, state.ratio);
+    if (state.noiseReduction) {
+      labels = removeSmallObjects(labels, prepared.procW, prepared.procH, adaptiveMinSize(prepared.procW, prepared.procH));
+    }
+    const classProc = buildClassifiedImageData(prepared.procImageData, labels, state.maskColor);
+    const classDisp = (prepared.procW === prepared.dispW && prepared.procH === prepared.dispH)
+      ? classProc 
+      : resizeImageData(classProc, prepared.dispW, prepared.dispH);
+    const lbUrl = makeThumbDataUrl(classDisp, LB_MAX_SIDE, 'image/jpeg', 0.88);
+    openLightbox(lbUrl);
+  });
+
   dom.resultsBody.appendChild(tr);
 }
 
@@ -595,19 +615,19 @@ async function processBatch() {
         : resizeImageData(classProc, img.dispW, img.dispH);
 
       // Thumbnails for results table
+      // Thumbnails for results table (96px)
       const origThumbUrl = makeThumbDataUrl(img.dispImageData, THUMB_MAX_SIDE);
       const maskThumbUrl = makeThumbDataUrl(classDisp,         THUMB_MAX_SIDE);
-      // Larger versions for the lightbox (use display res — already ≤800px)
-      const origLbUrl = makeThumbDataUrl(img.dispImageData, LB_MAX_SIDE, 'image/jpeg', 0.88);
-      const maskLbUrl = makeThumbDataUrl(classDisp,         LB_MAX_SIDE, 'image/jpeg', 0.88);
 
-      // Append row to the live table
+      // Append row to the live table (saving lightweight File pointer instead of heavy base64 strings)
       const result = {
         index: state.batchResults.length + 1,
+        file: state.files[i],
         cover, filename: img.filename,
         datetime: img.exif.datetime, lat: img.exif.lat, lon: img.exif.lon,
-        origThumbUrl, maskThumbUrl, origLbUrl, maskLbUrl,
+        origThumbUrl, maskThumbUrl,
       };
+      
       state.batchResults.push(result);
       appendResultRow(result);
       if (typeof gtag === 'function') { gtag('event', 'image_analyzed'); }  // Count images analyzed in Google Analytics. No image or personal data is sent, just a tally of how many images were processed.

@@ -443,6 +443,18 @@ html, body {
   cursor: pointer;
 }
 .outputs { display: flex; flex-direction: column; gap: 9px; }
+.output-row { display: flex; align-items: center; gap: 6px; }
+.edit-btn {
+  display: flex;
+  margin: -4px 0;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.edit-btn:hover { color: var(--accent); }
+.edit-btn[hidden] { display: none; }
 input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
 input[type="range"] { width: 100%; accent-color: var(--slider-accent); cursor: pointer; }
 
@@ -759,6 +771,28 @@ input[type="range"] { width: 100%; accent-color: var(--slider-accent); cursor: p
 }
 .modal-box .logo-row { display: flex; align-items: center; gap: 16px; margin: 14px 0; }
 .modal-box .logo-row img { max-height: 50px; max-width: 150px; object-fit: contain; }
+
+/* Stamp and PDF report modals */
+.modal-box .done-btn { width: auto; padding: 5px 14px; }
+.stamp-modes { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 14px; }
+.stamp-preview { display: block; width: 100%; border-radius: 4px; }
+.stamp-preview[hidden] { display: none; }
+.pdf-fields { display: flex; flex-direction: column; gap: 6px; }
+.pdf-fields .text-input { margin-bottom: 8px; }
+.pdf-fields #pdf-comment { margin-bottom: 0; }
+.field-hint { font-size: 11.5px; color: var(--text-muted); text-align: right; }
+.text-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 9px;
+  resize: vertical;
+}
+.text-input:focus { outline: none; border-color: var(--accent); }
 
 .modal-box pre {
   white-space: pre-wrap;

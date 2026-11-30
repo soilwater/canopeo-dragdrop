@@ -178,7 +178,14 @@
             <span class="field-label">Outputs to save</span>
             <div class="outputs" id="outputs-row">
               <label class="check"><input type="checkbox" id="output-table" checked /><span>Table (CSV)</span></label>
-              <label class="check"><input type="checkbox" id="output-blended" /><span>Blended JPEGs</span></label>
+              <div class="output-row">
+                <label class="check"><input type="checkbox" id="output-pdf" /><span>PDF report</span></label>
+                <button type="button" class="edit-btn" id="pdf-edit-btn" title="PDF report options" aria-label="PDF report options" hidden><svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 11l.6-2.6L9 2l2 2-6.4 6.4L2 11z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
+              </div>
+              <div class="output-row">
+                <label class="check"><input type="checkbox" id="output-blended" /><span>Blended JPEGs</span></label>
+                <button type="button" class="edit-btn" id="blended-edit-btn" title="Blended image stamp" aria-label="Blended image stamp" hidden><svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 11l.6-2.6L9 2l2 2-6.4 6.4L2 11z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
+              </div>
               <label class="check"><input type="checkbox" id="output-mask" /><span>Boolean masks (PNG)</span></label>
             </div>
           </div>
@@ -204,6 +211,10 @@
         Results <span class="results-badge" id="results-count">0</span>
       </div>
       <div class="results-actions">
+        <button class="btn dl-btn" id="dl-pdf-btn" hidden>
+          <svg width="12" height="12" viewBox="0 0 13 13" fill="none"><rect x="2" y="1" width="9" height="11" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M4.2 8.5h.9M6.1 8.5h.9M8 8.5h.9" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+          PDF
+        </button>
         <button class="btn dl-btn" id="dl-csv-btn" hidden>
           <svg width="12" height="12" viewBox="0 0 13 13" fill="none"><rect x="2" y="1" width="9" height="11" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M4 5h5M4 7h5M4 9h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
           CSV
@@ -243,11 +254,38 @@
     <img class="lightbox-img" id="lightbox-img" src="" alt="Zoomed image" />
   </div>
 
+  <!-- ── Blended image stamp modal ───────────────────────────────────── -->
+  <div class="modal-overlay" id="stamp-modal">
+    <div class="modal-box">
+      <h2>Blended image stamp <button type="button" class="btn primary done-btn" data-close-modal>Done</button></h2>
+      <div class="stamp-modes">
+        <label class="check"><input type="radio" name="stamp-mode" value="none" autocomplete="off" checked /><span>No stamp</span></label>
+        <label class="check"><input type="radio" name="stamp-mode" value="cover" autocomplete="off" /><span>Canopy cover</span></label>
+        <label class="check"><input type="radio" name="stamp-mode" value="details" autocomplete="off" /><span>Canopy cover and image details</span></label>
+      </div>
+      <canvas class="stamp-preview" id="stamp-preview"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PDF report modal ────────────────────────────────────────────── -->
+  <div class="modal-overlay" id="pdf-modal">
+    <div class="modal-box">
+      <h2>PDF report <button type="button" class="btn primary done-btn" data-close-modal>Done</button></h2>
+      <div class="pdf-fields">
+        <label class="field-label" for="pdf-project">Project name (optional)</label>
+        <input type="text" class="text-input" id="pdf-project" maxlength="40" autocomplete="off" />
+        <label class="field-label" for="pdf-comment">Comments (optional)</label>
+        <textarea class="text-input" id="pdf-comment" rows="4" maxlength="500" autocomplete="off"></textarea>
+        <span class="field-hint" id="pdf-comment-hint">0 of 3 lines</span>
+      </div>
+    </div>
+  </div>
+
   <!-- ── About modal (mirrors show_about()'s Toplevel) ───────────────── -->
   <div class="modal-overlay" id="about-modal">
     <div class="modal-box">
       <h2>About <button class="close-btn" data-close-modal>✕</button></h2>
-      <p class="version-line">Canopeo Drag&Drop version: <span id="about-version">1.2.0</span></p>
+      <p class="version-line">Canopeo Drag&Drop version: <span id="about-version">1.3.0</span></p>
       <p>Canopeo is a tool for quantifying the fraction of green canopy cover from downward-facing images. Canopeo helps users track vegetation growth, assess management practices, and support agronomic and ecological research.</p>
       <h4>Reference</h4>
       <p>Patrignani, A., &amp; Ochsner, T. E. (2015). Canopeo: A powerful new tool for measuring fractional green canopy cover. Agronomy Journal, 107(6), 2312–2320. <a href="https://doi.org/10.2134/agronj15.0150" target="_blank" rel="noopener">https://doi.org/10.2134/agronj15.0150</a></p>
@@ -303,8 +341,11 @@
         <p><strong>Blended opacity</strong><br />
         Controls how the classification mask is blended onto the displayed image. A value of 0 shows only the original photo; 100 shows only the mask. Intermediate values are useful for visually verifying the classification mask.</p>
 
-        <p><strong>Select outputs (Table / Bool Mask / Blended)</strong><br />
-        Selects which files the batch will produce. "Table" writes a CSV with one row per image containing the filename, canopy cover, GPS coordinates, timestamp, device, and processing dimensions. "Blended" writes a JPEG per image showing the source photo overlaid with the classification mask at the current opacity setting, matching what is shown on screen. "Bool Mask" writes a PNG per image where canopy pixels are white and background is black; these masks are suitable for downstream analysis or for combining with other tools. Bool Mask and Blended outputs are packaged together into a single ZIP archive. At least one option must be selected.</p>
+        <p><strong>Select outputs (Table / PDF report / Blended / Bool Mask)</strong><br />
+        Selects which files the batch will produce. "Table" writes a CSV with one row per image containing the filename, canopy cover, GPS coordinates, timestamp, device, and processing dimensions. "PDF report" writes a document with three images per page, showing each original photo next to its classified image and metadata. "Blended" writes a JPEG per image showing the source photo overlaid with the classification mask at the current opacity setting, matching what is shown on screen. "Bool Mask" writes a PNG per image where canopy pixels are white and background is black; these masks are suitable for downstream analysis or for combining with other tools. Bool Mask and Blended outputs are packaged together into a single ZIP archive. At least one option must be selected.</p>
+
+        <p><strong>Output options (pencil icon)</strong><br />
+        Appears next to "PDF report" and "Blended" when they are checked. For the PDF report, you can add a project name and a comment of up to three lines. For blended images, you can stamp the canopy cover on the lower-right corner, either alone or with the file name, timestamp, and coordinates. The stamp is off by default and is never added to the boolean masks. Keep in mind that stamped coordinates reveal where the photo was taken to anyone you share the image with.</p>
 
         <p><strong>Process batch</strong><br />
         Runs the classification on every loaded image using the current settings and downloads the selected outputs through your browser — there's no folder picker to set up first, since web pages can't write directly to your filesystem the way a desktop app can. The progress bar tracks completion, and the label below it shows status. Processing time depends on the image size selection and the number of images; very large images at "Original" resolution can take a second or more each.</p>
@@ -460,6 +501,9 @@ of your licenses.
   <script src="vendor/jszip.min.js"></script>
   <script src="vendor/FileSaver.js"></script>
   <script src="vendor/exif.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="stamp.js"></script>
+  <script src="report.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

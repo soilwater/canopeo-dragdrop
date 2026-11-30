@@ -6,12 +6,13 @@
 'use strict';
 
 // ── Constants ─────────────────────────────────────────────────────────
-const VERSION           = '1.2.0';
+const VERSION           = '1.3.0';
 const PROC_MAX_SIDE     = 8000;
 const DISPLAY_MAX_SIDE  = 800;
 const COMPACT_TARGET_PX = 1_000_000;
 const THUMB_MAX_SIDE    = 96;   // px — thumbnail size in results table
 const LB_MAX_SIDE       = 800;  // px — lightbox image max side
+const PDF_MAX_SIDE      = 480;  // px — image max side in the PDF report
 
 // ── State ─────────────────────────────────────────────────────────────
 const state = {
@@ -26,6 +27,8 @@ const state = {
   batchResults:  [],          // row objects for the results table
   pendingCsv:    null,        // { blob, name } — set after batch, downloaded on button click
   pendingZip:    null,        // { blob, name } — set after batch, downloaded on button click
+  pendingPdf:    null,        // { blob, name } — set after batch, downloaded on button click
+  stampMode:     'none',      // 'none' | 'cover' | 'details' — stamp on blended JPEGs
 };
 
 // ── DOM refs ──────────────────────────────────────────────────────────
@@ -52,7 +55,10 @@ const dom = {
   sizeLabel:      $('size-label'),
   mpxLabel:       $('mpx-label'),
   outputTable:    $('output-table'),
+  outputPdf:      $('output-pdf'),
+  pdfEditBtn:     $('pdf-edit-btn'),
   outputBlended:  $('output-blended'),
+  blendedEditBtn: $('blended-edit-btn'),
   outputMask:     $('output-mask'),
   processBtn:     $('process-btn'),
   progressFill:   $('progress-fill'),
@@ -70,6 +76,11 @@ const dom = {
   clearBtn:       $('clear-btn'),
   dlCsvBtn:       $('dl-csv-btn'),
   dlZipBtn:       $('dl-zip-btn'),
+  dlPdfBtn:       $('dl-pdf-btn'),
+  stampPreview:   $('stamp-preview'),
+  pdfProject:     $('pdf-project'),
+  pdfComment:     $('pdf-comment'),
+  pdfCommentHint: $('pdf-comment-hint'),
   lightbox:       $('lightbox'),
   lightboxImg:    $('lightbox-img'),
   lightboxClose:  $('lightbox-close'),
@@ -468,11 +479,13 @@ function clearResults() {
   state.batchResults = [];
   state.pendingCsv   = null;
   state.pendingZip   = null;
+  state.pendingPdf   = null;
   dom.resultsBody.innerHTML = '';
   dom.resultsCount.textContent = '0';
   dom.resultsSection.hidden = true;
   dom.dlCsvBtn.hidden = true;  dom.dlCsvBtn.disabled = true;
   dom.dlZipBtn.hidden = true;  dom.dlZipBtn.disabled = true;
+  dom.dlPdfBtn.hidden = true;  dom.dlPdfBtn.disabled = true;
   dom.progressFill.style.width = '0%';
   dom.progressLabel.textContent = '';
 }
@@ -565,10 +578,12 @@ function toCSV(rows) {
   return [keys.join(','), ...rows.map(r => keys.map(k => esc(r[k])).join(','))].join('\n') + '\n';
 }
 
-function imageDataToBlob(imageData, type, quality) {
+// `paint`, if given, draws on the canvas before it is encoded.
+function imageDataToBlob(imageData, type, quality, paint) {
   const c = document.createElement('canvas');
   c.width = imageData.width; c.height = imageData.height;
   c.getContext('2d').putImageData(imageData, 0, 0);
+  if (paint) paint(c);
   return new Promise(res => c.toBlob(res, type, quality));
 }
 
@@ -576,10 +591,11 @@ function imageDataToBlob(imageData, type, quality) {
 
 async function processBatch() {
   const wantTable   = dom.outputTable.checked;
+  const wantPdf     = dom.outputPdf.checked;
   const wantBlended = dom.outputBlended.checked;
   const wantMask    = dom.outputMask.checked;
 
-  if (!wantTable && !wantBlended && !wantMask) {
+  if (!wantTable && !wantPdf && !wantBlended && !wantMask) {
     showToast('Select at least one output type.', true); return;
   }
   if (!state.files.length) return;
@@ -588,6 +604,15 @@ async function processBatch() {
   clearResults(); // reset table before this batch run
 
   const csvRows  = [];
+  const pdfEntries = [];
+  const stampMode  = state.stampMode;
+  const pdfInfo    = {
+    project: dom.pdfProject.value.trim(),
+    comment: dom.pdfComment.value.trim(),
+    footer: `Analyzed with Canopeo Drag&Drop v${VERSION} — ratio ${state.ratio.toFixed(2)}, ` +
+            `noise reduction ${state.noiseReduction ? 'on' : 'off'}, ` +
+            `${state.resizeMode === 'compact' ? '~1 MPx' : 'original'} size`,
+  };
   const zip      = (wantBlended || wantMask) ? new JSZip() : null;
   const saved    = state.currentIndex;
   const n        = state.files.length;
@@ -646,6 +671,18 @@ async function processBatch() {
         });
       }
 
+      // PDF entry — small copies only, so large batches stay light on memory
+      if (wantPdf) {
+        pdfEntries.push({
+          filename: img.filename, cover,
+          datetime: img.exif.datetime, lat: img.exif.lat, lon: img.exif.lon,
+          device: [img.exif.make, img.exif.model].filter(Boolean).join(' '),
+          w: img.procW, h: img.procH,
+          origUrl: makeThumbDataUrl(img.dispImageData, PDF_MAX_SIDE),
+          maskUrl: makeThumbDataUrl(classDisp,         PDF_MAX_SIDE),
+        });
+      }
+
       // ZIP entries
       if (zip) {
         if (wantMask) {
@@ -661,7 +698,8 @@ async function processBatch() {
         }
         if (wantBlended) {
           const blended    = blendImageData(img.procImageData, classProc, state.alpha);
-          const blendedBlob = await imageDataToBlob(blended, 'image/jpeg', 0.75);
+          const meta       = { cover, filename: img.filename, ...img.exif };
+          const blendedBlob = await imageDataToBlob(blended, 'image/jpeg', 0.75, c => drawStamp(c, meta, stampMode));
           zip.file(`blended_${baseName}.jpg`, blendedBlob);
         }
       }
@@ -677,21 +715,27 @@ async function processBatch() {
     if (wantTable && csvRows.length) {
       state.pendingCsv = { blob: new Blob([toCSV(csvRows)], { type: 'text/csv;charset=utf-8' }), name: `Canopeo_${stamp}.csv` };
     }
+    if (pdfEntries.length) {
+      state.pendingPdf = { blob: buildPdfReport(pdfEntries, pdfInfo), name: `Canopeo_${stamp}.pdf` };
+    }
     if (zip) {
       state.pendingZip = { blob: await zip.generateAsync({ type: 'blob', compression: 'STORE' }), name: `Canopeo_${stamp}.zip` };
     }
 
-    // Always show both buttons; disable the ones with no data so the user
+    // Always show all buttons; disable the ones with no data so the user
     // can see they exist without wondering why a click does nothing.
     dom.dlCsvBtn.hidden    = false;
     dom.dlCsvBtn.disabled  = !state.pendingCsv;
     dom.dlCsvBtn.title     = state.pendingCsv ? 'Download CSV' : 'Enable "Table (CSV)" before processing to generate this';
+    dom.dlPdfBtn.hidden    = false;
+    dom.dlPdfBtn.disabled  = !state.pendingPdf;
+    dom.dlPdfBtn.title     = state.pendingPdf ? 'Download PDF report' : 'Enable "PDF report" before processing to generate this';
     dom.dlZipBtn.hidden    = false;
     dom.dlZipBtn.disabled  = !state.pendingZip;
     dom.dlZipBtn.title     = state.pendingZip ? 'Download ZIP' : 'Enable "Blended JPEGs" or "Boolean masks" before processing to generate this';
 
     dom.progressFill.style.width = '100%';
-    dom.progressLabel.textContent = 'Done — click CSV or ZIP to download.';
+    dom.progressLabel.textContent = 'Done — click a button to download.';
 
     // Scroll to results table after batch completes
     if (state.batchResults.length)
@@ -807,6 +851,7 @@ dom.clearBtn.addEventListener('click', clearAll);
 // Download buttons — triggered explicitly by the user after batch completes
 dom.dlCsvBtn.addEventListener('click', () => { if (state.pendingCsv) saveAs(state.pendingCsv.blob, state.pendingCsv.name); });
 dom.dlZipBtn.addEventListener('click', () => { if (state.pendingZip) saveAs(state.pendingZip.blob, state.pendingZip.name); });
+dom.dlPdfBtn.addEventListener('click', () => { if (state.pendingPdf) saveAs(state.pendingPdf.blob, state.pendingPdf.name); });
 
 // Lightbox close
 dom.lightbox.addEventListener('click', e => { if (e.target === dom.lightbox) closeLightbox(); });
@@ -833,6 +878,54 @@ document.addEventListener('keydown', e => {
     document.querySelectorAll('.modal-overlay.open').forEach(o => o.classList.remove('open'));
   }
 });
+
+// ── Output options (stamp and PDF modals) ─────────────────────────────
+
+// The pencil next to an output is visible only while that output is checked.
+function wireOutputOptions(checkbox, editBtn, open) {
+  const sync = () => { editBtn.hidden = !checkbox.checked; };
+  checkbox.addEventListener('change', sync);
+  editBtn.addEventListener('click', open);
+  sync();
+}
+
+// Preview: the image on display, with its current mask and the selected stamp.
+function renderStampPreview() {
+  const c = state.current;
+  dom.stampPreview.hidden = !c;
+  if (!c) return;
+  dom.stampPreview.width  = c.dispW;
+  dom.stampPreview.height = c.dispH;
+  const blended = blendImageData(c.dispImageData, c.classifiedDisp, state.alpha);
+  dom.stampPreview.getContext('2d').putImageData(blended, 0, 0);
+  drawStamp(dom.stampPreview, { cover: c.cover, filename: c.filename, ...c.exif }, state.stampMode);
+}
+
+// Keep the comment within the lines reserved in the report. Excess text is removed
+// just before the cursor, so only what was typed or pasted last is dropped.
+function limitPdfComment() {
+  const box = dom.pdfComment;
+  let text = box.value, pos = box.selectionStart;
+  let lines = reportCommentLines(text).length;
+  if (lines > REPORT_MAX_COMMENT_LINES) {
+    while (lines > REPORT_MAX_COMMENT_LINES && pos > 0) {
+      text  = text.slice(0, pos - 1) + text.slice(pos);
+      lines = reportCommentLines(text).length;
+      pos--;
+    }
+    box.value = text;
+    box.setSelectionRange(pos, pos);
+  }
+  dom.pdfCommentHint.textContent = `${text ? lines : 0} of ${REPORT_MAX_COMMENT_LINES} lines`;
+}
+
+wireOutputOptions(dom.outputBlended, dom.blendedEditBtn, () => { renderStampPreview(); openModal('stamp-modal'); });
+wireOutputOptions(dom.outputPdf, dom.pdfEditBtn, () => { openModal('pdf-modal'); dom.pdfProject.focus(); });
+
+document.querySelectorAll('input[name="stamp-mode"]').forEach(r =>
+  r.addEventListener('change', () => { state.stampMode = r.value; renderStampPreview(); })
+);
+dom.pdfComment.addEventListener('input', limitPdfComment);
 
 // ── Theme toggle ───────────────────────────────────────────────────────
 

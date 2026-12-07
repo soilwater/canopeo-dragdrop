@@ -6,10 +6,10 @@
 'use strict';
 
 // ── Constants ─────────────────────────────────────────────────────────
-const VERSION           = '1.3.0';
+const VERSION           = '1.3.1';
 const PROC_MAX_SIDE     = 8000;
 const DISPLAY_MAX_SIDE  = 800;
-const COMPACT_TARGET_PX = 1_000_000;
+const COMPACT_MAX_SIDE  = 1280;  // px — long side in the reduced-size mode
 const THUMB_MAX_SIDE    = 96;   // px — thumbnail size in results table
 const LB_MAX_SIDE       = 800;  // px — lightbox image max side
 const PDF_MAX_SIDE      = 480;  // px — image max side in the PDF report
@@ -355,15 +355,11 @@ async function prepareImage(file) {
 
   let w = img.naturalWidth, h = img.naturalHeight;
   let scale;
-  if (state.resizeMode === 'compact') {
-    const px = w * h;
-    scale = px > COMPACT_TARGET_PX ? Math.sqrt(COMPACT_TARGET_PX / px) : 1;
-  } else {
-    const longest = Math.max(w, h);
-    scale = longest > PROC_MAX_SIDE ? PROC_MAX_SIDE / longest : 1;
-  }
-  let procW = scale < 1 ? Math.trunc(w * scale) : w;
-  let procH = scale < 1 ? Math.trunc(h * scale) : h;
+  const longest = Math.max(w, h);
+  const maxSide = state.resizeMode === 'compact' ? COMPACT_MAX_SIDE : PROC_MAX_SIDE;
+  scale = longest > maxSide ? maxSide / longest : 1;
+  let procW = scale < 1 ? Math.round(w * scale) : w;
+  let procH = scale < 1 ? Math.round(h * scale) : h;
 
   let procCanvas = drawToCanvas(img, procW, procH);
   if (procH > procW) {
@@ -699,7 +695,7 @@ async function processBatch() {
         if (wantBlended) {
           const blended    = blendImageData(img.procImageData, classProc, state.alpha);
           const meta       = { cover, filename: img.filename, ...img.exif };
-          const blendedBlob = await imageDataToBlob(blended, 'image/jpeg', 0.75, c => drawStamp(c, meta, stampMode));
+          const blendedBlob = await imageDataToBlob(blended, 'image/jpeg', 0.9, c => drawStamp(c, meta, stampMode));
           zip.file(`blended_${baseName}.jpg`, blendedBlob);
         }
       }

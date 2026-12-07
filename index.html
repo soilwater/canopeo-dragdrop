@@ -319,8 +319,6 @@
         <h3 data-i18n="gHBest">Best practices for image collection</h3>
         <p data-i18n="gBest">For best results, collect downward-facing images at approximately shoulder height with the camera pointed straight down at the canopy. Keep extraneous objects out of the frame (shoes, flags, marking stakes, soil probes) and avoid reflective leaves, which can be misclassified. Light or scattered shadows are usually not a problem; harsh shadows from your own body can be minimized by positioning yourself so that you are not between the sun and the photograph area. Clear-sky sunny days and overcast days with plenty of diffuse light typically produce the best images. Avoid early morning and evening times, which can introduce some specular reflection.</p>
 
-        <h3 data-i18n="gHSidebar">Sidebar widgets (top to bottom)</h3>
-
         <p data-i18n-html="gLoad"><strong>Load Images</strong><br />
         Press to select one or more images in PNG, JPG, or JPEG format. Multiple files can be selected at once. You can also drag and drop image files directly onto the image pane on the left. The label directly below shows the number of images loaded.</p>
 
@@ -334,7 +332,7 @@
         Shows the current image's metadata: image number within the loaded list, file name, computed canopy cover percentage, capture timestamp, GPS coordinates, capture device, and processing-resolution dimensions followed by the megapixel count in parentheses. The megapixel count is color-coded as a responsiveness hint: green for less than 5 MPx (snappy), amber for 5–20 MPx (noticeable but fine), and maroon for more than 20 MPx (slider drags may lag and per-image processing may take a moment). Timestamp and GPS fields are read from the EXIF metadata embedded in the file and may show "N/A" for processed or PNG-format images that have lost their original EXIF.</p>
 
         <p data-i18n-html="gRatio"><strong>Ratio</strong><br />
-        Strictness of the R/G and B/G ratio constraints used to classify a pixel as green. Lower values (around 0.90) are stricter and may miss yellow-green or deeply shadowed tissue; higher values (toward 1.10) are more permissive and may pick up senescing or yellow-ish leaves. The recommended default range is 0.95–0.97 and works well across most crops and lighting conditions.</p>
+        Strictness of the R/G and B/G ratio constraints used to classify a pixel as green. Lower values (around 0.90) are stricter and may miss yellow-green or deeply shadowed tissue; higher values (toward 1.10) are more permissive and may pick up senescing or yellow-ish leaves. The recommended default range is 0.95–0.98 and works well across most crops and lighting conditions.</p>
 
         <p data-i18n-html="gNoise"><strong>Enable noise reduction</strong><br />
         When checked, removes small isolated specks (typically small weeds, residue pixels with a faint green tint, or JPEG compression artifacts). The minimum cluster size scales automatically with image resolution so the same setting works whether you are processing small phone photos or large drone imagery.</p>

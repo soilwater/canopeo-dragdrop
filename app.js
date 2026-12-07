@@ -136,7 +136,7 @@ function setProgress(key, vars) {
   dom.progressLabel.textContent = key ? t(key, vars) : '';
 }
 
-function setRatioLabel() { dom.ratioLabel.textContent = t('ratio',   { v: state.ratio.toFixed(2) }); }
+function setRatioLabel() { dom.ratioLabel.textContent = t('ratio',   { v: fmtNum(state.ratio, 2) }); }
 function setAlphaLabel() { dom.alphaLabel.textContent = t('opacity', { v: Math.round(state.alpha * 100) }); }
 
 function resetInfoLabels() {
@@ -654,7 +654,7 @@ async function processBatch() {
     comment: dom.pdfComment.value.trim(),
     footer: t('pdfFooter', {
       version: VERSION,
-      ratio:   state.ratio.toFixed(2),
+      ratio:   fmtNum(state.ratio, 2),
       nr:      t(state.noiseReduction ? 'on' : 'off'),
       size:    state.resizeMode === 'compact' ? '~1 MPx' : t('sizeOriginal'),
     }),

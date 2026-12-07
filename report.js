@@ -22,7 +22,7 @@ function buildPdfReport(entries, info) {
   const MID = (REPORT_LEFT + REPORT_RIGHT) / 2, TOP = 1.15, ROWS = 3, ROW_H = 2.75;
   const IMG = 2.3, IMG_X1 = 3.1, IMG_X2 = 5.45;
   const doc = newReportDoc();
-  const d = new Date();
+  const d = new Date(), pad2 = n => String(n).padStart(2, '0');
   const created = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())} ` +
                   `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   let y = TOP;

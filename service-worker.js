@@ -7,12 +7,13 @@
 //
 // Bump CACHE_VERSION whenever you deploy a new build so users get fresh files.
 
-const CACHE_VERSION = 'canopeo-drag-and-drop-v1.3.1';
+const CACHE_VERSION = 'canopeo-drag-and-drop-v1.4.0';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
   './styles.css',
+  './i18n.js',
   './stamp.js',
   './report.js',
   './app.js',

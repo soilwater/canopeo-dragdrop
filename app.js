@@ -6,7 +6,7 @@
 'use strict';
 
 // ── Constants ─────────────────────────────────────────────────────────
-const VERSION           = '1.3.1';
+const VERSION           = '1.4.0';
 const PROC_MAX_SIDE     = 8000;
 const DISPLAY_MAX_SIDE  = 800;
 const COMPACT_MAX_SIDE  = 1280;  // px — long side in the reduced-size mode
@@ -84,6 +84,7 @@ const dom = {
   lightbox:       $('lightbox'),
   lightboxImg:    $('lightbox-img'),
   lightboxClose:  $('lightbox-close'),
+  langSelect:     $('lang-select'),
 };
 
 const canvasCtx = dom.canvas.getContext('2d', { willReadFrequently: true });
@@ -92,7 +93,7 @@ const canvasCtx = dom.canvas.getContext('2d', { willReadFrequently: true });
 function setTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   dom.themeToggle.textContent = theme === 'dark' ? '☀' : '☾';
-  dom.themeToggle.title = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  dom.themeToggle.title = t(theme === 'dark' ? 'themeToLight' : 'themeToDark');
   try { localStorage.setItem('canopeo-theme', theme); } catch (_) {}
 }
 
@@ -117,6 +118,56 @@ function showToast(msg, isError = false) {
 function setMpxLabel(mpx) {
   dom.mpxLabel.textContent = ` (${mpx.toFixed(1)} MPx)`;
   dom.mpxLabel.className = mpx < 5 ? 'mpx-low' : mpx < 20 ? 'mpx-mid' : 'mpx-high';
+}
+
+// ── Translated labels ─────────────────────────────────────────────────
+// Labels built in code keep their message key, so a language switch can
+// redraw them in place (see the 'langchange' listener below).
+
+const textState = { load: null, progress: null };
+
+function setLoadLabel(key, n) {
+  textState.load = key ? { key, n } : null;
+  dom.loadLabel.textContent = key ? t(key, { n }) : t('noImages');
+}
+
+function setProgress(key, vars) {
+  textState.progress = key ? { key, vars } : null;
+  dom.progressLabel.textContent = key ? t(key, vars) : '';
+}
+
+function setRatioLabel() { dom.ratioLabel.textContent = t('ratio',   { v: state.ratio.toFixed(2) }); }
+function setAlphaLabel() { dom.alphaLabel.textContent = t('opacity', { v: Math.round(state.alpha * 100) }); }
+
+function resetInfoLabels() {
+  dom.imageName.textContent = t('filename',  { v: '' });
+  dom.timestamp.textContent = t('timestamp', { v: '' });
+  dom.latitude.textContent  = t('latitude',  { v: '' });
+  dom.longitude.textContent = t('longitude', { v: '' });
+  dom.device.textContent    = t('device',    { v: '' });
+  dom.sizeLabel.textContent = t('imageSize', { v: '' });
+}
+
+function setDownloadTitles() {
+  dom.dlCsvBtn.title = t(state.pendingCsv ? 'dlCsv' : 'dlCsvOff');
+  dom.dlPdfBtn.title = t(state.pendingPdf ? 'dlPdf' : 'dlPdfOff');
+  dom.dlZipBtn.title = t(state.pendingZip ? 'dlZip' : 'dlZipOff');
+}
+
+function refreshText() {
+  if (state.current) updateInfoPanel(state.current); else resetInfoLabels();
+  dom.loadLabel.textContent = textState.load ? t(textState.load.key, { n: textState.load.n }) : t('noImages');
+  if (textState.progress) dom.progressLabel.textContent = t(textState.progress.key, textState.progress.vars);
+  setRatioLabel();
+  setAlphaLabel();
+  setDownloadTitles();
+  const theme = document.documentElement.getAttribute('data-theme') || 'light';
+  dom.themeToggle.title = t(theme === 'dark' ? 'themeToLight' : 'themeToDark');
+  document.querySelectorAll('.thumb').forEach(img => { img.title = t('clickZoom'); });
+  dom.pdfCommentHint.textContent = t('commentLines', {
+    n: dom.pdfComment.value ? reportCommentLines(dom.pdfComment.value).length : 0,
+    max: REPORT_MAX_COMMENT_LINES,
+  });
 }
 
 function updateNavEnabled() {
@@ -322,7 +373,7 @@ function loadImageElement(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Image decode failed.'));
+    img.onerror = () => reject(new Error(t('decodeFailed')));
     img.src = url;
   });
 }
@@ -421,14 +472,15 @@ function rebuildClassifiedOnly() {
 
 function updateInfoPanel(c) {
   dom.imageCounter.textContent = `${state.currentIndex + 1} / ${state.files.length}`;
-  dom.imageName.textContent    = `Filename: ${c.filename}`;
+  const na = t('na');
+  dom.imageName.textContent    = t('filename',  { v: c.filename });
   dom.canopyCover.textContent  = `${c.cover.toFixed(1)}%`;
-  dom.timestamp.textContent    = `Timestamp: ${c.exif.datetime ?? 'N/A'}`;
-  dom.latitude.textContent     = `Latitude: ${c.exif.lat ?? 'N/A'}`;
-  dom.longitude.textContent    = `Longitude: ${c.exif.lon ?? 'N/A'}`;
+  dom.timestamp.textContent    = t('timestamp', { v: c.exif.datetime ?? na });
+  dom.latitude.textContent     = t('latitude',  { v: c.exif.lat ?? na });
+  dom.longitude.textContent    = t('longitude', { v: c.exif.lon ?? na });
   const device = [c.exif.make, c.exif.model].filter(v => v && String(v).length).join(' ');
-  dom.device.textContent = `Device: ${device || 'N/A'}`;
-  dom.sizeLabel.textContent = `Image size: ${c.procW}x${c.procH}`;
+  dom.device.textContent    = t('device',    { v: device || na });
+  dom.sizeLabel.textContent = t('imageSize', { v: `${c.procW}x${c.procH}` });
   setMpxLabel(c.mpx);
 }
 
@@ -450,7 +502,7 @@ async function showImage(index) {
   try {
     state.current = await prepareImage(state.files[i]);
   } catch (err) {
-    showToast(`Couldn't open "${state.files[i].name}": ${err.message}`, true);
+    showToast(t('couldNotOpen', { name: state.files[i].name, msg: err.message }), true);
     return;
   }
   classifyCurrent(true);
@@ -483,7 +535,7 @@ function clearResults() {
   dom.dlZipBtn.hidden = true;  dom.dlZipBtn.disabled = true;
   dom.dlPdfBtn.hidden = true;  dom.dlPdfBtn.disabled = true;
   dom.progressFill.style.width = '0%';
-  dom.progressLabel.textContent = '';
+  setProgress(null);
 }
 
 function clearAll() {
@@ -493,15 +545,10 @@ function clearAll() {
   clearResults();
   dom.canvas.classList.remove('visible');
   dom.emptyState.style.display = '';
-  dom.loadLabel.textContent = 'No images loaded';
+  setLoadLabel(null);
   dom.imageCounter.textContent = '–';
-  dom.imageName.textContent    = 'Filename:';
   dom.canopyCover.textContent  = '–';
-  dom.timestamp.textContent    = 'Timestamp:';
-  dom.latitude.textContent     = 'Latitude:';
-  dom.longitude.textContent    = 'Longitude:';
-  dom.device.textContent       = 'Device:';
-  dom.sizeLabel.textContent    = 'Image size:';
+  resetInfoLabels();
   dom.mpxLabel.textContent     = '';
   dom.mpxLabel.className       = '';
   updateNavEnabled();
@@ -515,8 +562,8 @@ function appendResultRow(r) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
     <td>${r.index}</td>
-    <td><img class="thumb thumb-orig" src="${r.origThumbUrl}" title="Click to zoom" /></td>
-    <td><img class="thumb thumb-mask" src="${r.maskThumbUrl}" title="Click to zoom" /></td>
+    <td><img class="thumb thumb-orig" src="${r.origThumbUrl}" title="${t('clickZoom')}" /></td>
+    <td><img class="thumb thumb-mask" src="${r.maskThumbUrl}" title="${t('clickZoom')}" /></td>
     <td class="col-cover">${r.cover.toFixed(1)}<span class="pct">%</span></td>
     <td class="col-fn" title="${r.filename}">${r.filename}</td>
     <td class="hide-sm">${fv(r.datetime)}</td>
@@ -592,7 +639,7 @@ async function processBatch() {
   const wantMask    = dom.outputMask.checked;
 
   if (!wantTable && !wantPdf && !wantBlended && !wantMask) {
-    showToast('Select at least one output type.', true); return;
+    showToast(t('selectOutput'), true); return;
   }
   if (!state.files.length) return;
 
@@ -605,9 +652,12 @@ async function processBatch() {
   const pdfInfo    = {
     project: dom.pdfProject.value.trim(),
     comment: dom.pdfComment.value.trim(),
-    footer: `Analyzed with Canopeo Drag&Drop v${VERSION} — ratio ${state.ratio.toFixed(2)}, ` +
-            `noise reduction ${state.noiseReduction ? 'on' : 'off'}, ` +
-            `${state.resizeMode === 'compact' ? '~1 MPx' : 'original'} size`,
+    footer: t('pdfFooter', {
+      version: VERSION,
+      ratio:   state.ratio.toFixed(2),
+      nr:      t(state.noiseReduction ? 'on' : 'off'),
+      size:    state.resizeMode === 'compact' ? '~1 MPx' : t('sizeOriginal'),
+    }),
   };
   const zip      = (wantBlended || wantMask) ? new JSZip() : null;
   const saved    = state.currentIndex;
@@ -617,7 +667,7 @@ async function processBatch() {
     for (let i = 0; i < n; i++) {
       const pct = Math.round(i / n * 100);
       dom.progressFill.style.width = pct + '%';
-      dom.progressLabel.textContent = `Progress: ${pct} %`;
+      setProgress('progress', { pct });
 
       let img;
       try { img = await prepareImage(state.files[i]); }
@@ -704,7 +754,7 @@ async function processBatch() {
       await new Promise(r => setTimeout(r, 0));
     }
 
-    dom.progressLabel.textContent = 'Building outputs\u2026';
+    setProgress('building');
     await new Promise(r => setTimeout(r, 0));
 
     const stamp = localStamp();
@@ -722,29 +772,27 @@ async function processBatch() {
     // can see they exist without wondering why a click does nothing.
     dom.dlCsvBtn.hidden    = false;
     dom.dlCsvBtn.disabled  = !state.pendingCsv;
-    dom.dlCsvBtn.title     = state.pendingCsv ? 'Download CSV' : 'Enable "Table (CSV)" before processing to generate this';
     dom.dlPdfBtn.hidden    = false;
     dom.dlPdfBtn.disabled  = !state.pendingPdf;
-    dom.dlPdfBtn.title     = state.pendingPdf ? 'Download PDF report' : 'Enable "PDF report" before processing to generate this';
     dom.dlZipBtn.hidden    = false;
     dom.dlZipBtn.disabled  = !state.pendingZip;
-    dom.dlZipBtn.title     = state.pendingZip ? 'Download ZIP' : 'Enable "Blended JPEGs" or "Boolean masks" before processing to generate this';
+    setDownloadTitles();
 
     dom.progressFill.style.width = '100%';
-    dom.progressLabel.textContent = 'Done — click a button to download.';
+    setProgress('done');
 
     // Scroll to results table after batch completes
     if (state.batchResults.length)
       setTimeout(() => dom.resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
 
   } catch (err) {
-    showToast(`Batch failed: ${err.message}`, true);
+    showToast(t('batchFailed', { msg: err.message }), true);
   } finally {
     dom.processBtn.disabled = false;
     if (state.files.length) await showImage(saved);
     setTimeout(() => {
       dom.progressFill.style.width = '0%';
-      dom.progressLabel.textContent = '';
+      setProgress(null);
     }, 5000);
   }
 }
@@ -758,7 +806,7 @@ async function loadFiles(fileList) {
   if (!files.length) return;
   clearResults(); // new image set → old results are stale
   state.files = files;
-  dom.loadLabel.textContent = `${files.length} image${files.length === 1 ? '' : 's'} loaded`;
+  setLoadLabel(files.length === 1 ? 'imagesLoaded1' : 'imagesLoadedN', files.length);
   updateNavEnabled();
   await showImage(0);
 }
@@ -800,7 +848,7 @@ dom.nextBtn.addEventListener('click', () => showImage(state.currentIndex + 1).ca
 // Ratio slider
 dom.ratioSlider.addEventListener('input', () => {
   state.ratio = Math.round(parseFloat(dom.ratioSlider.value) * 100) / 100;
-  dom.ratioLabel.textContent = `Ratio: ${state.ratio.toFixed(2)}`;
+  setRatioLabel();
   scheduleReclassify();
 });
 
@@ -808,7 +856,7 @@ dom.ratioSlider.addEventListener('input', () => {
 dom.alphaSlider.addEventListener('input', () => {
   const pct = parseInt(dom.alphaSlider.value, 10);
   state.alpha = pct / 100;
-  dom.alphaLabel.textContent = `Blended opacity: ${pct}`;
+  setAlphaLabel();
   renderBlend();
 });
 
@@ -912,7 +960,7 @@ function limitPdfComment() {
     box.value = text;
     box.setSelectionRange(pos, pos);
   }
-  dom.pdfCommentHint.textContent = `${text ? lines : 0} of ${REPORT_MAX_COMMENT_LINES} lines`;
+  dom.pdfCommentHint.textContent = t('commentLines', { n: text ? lines : 0, max: REPORT_MAX_COMMENT_LINES });
 }
 
 wireOutputOptions(dom.outputBlended, dom.blendedEditBtn, () => { renderStampPreview(); openModal('stamp-modal'); });
@@ -922,6 +970,11 @@ document.querySelectorAll('input[name="stamp-mode"]').forEach(r =>
   r.addEventListener('change', () => { state.stampMode = r.value; renderStampPreview(); })
 );
 dom.pdfComment.addEventListener('input', limitPdfComment);
+
+// ── Language ──────────────────────────────────────────────────────────
+
+dom.langSelect.addEventListener('change', () => setLang(dom.langSelect.value));
+document.addEventListener('langchange', refreshText);
 
 // ── Theme toggle ───────────────────────────────────────────────────────
 
@@ -954,6 +1007,8 @@ if ('serviceWorker' in navigator)
 
 // ── Init ──────────────────────────────────────────────────────────────
 
+dom.langSelect.value = detectLang();
+setLang(dom.langSelect.value);
 initTheme();
 dom.aboutVersion.textContent = VERSION;
 updateNavEnabled();
@@ -970,7 +1025,7 @@ updateNavEnabled();
     }))).filter(Boolean);
     if (files.length) {
       await loadFiles(files);
-      dom.loadLabel.textContent = `${files.length} demo images loaded`;
+      setLoadLabel('demoLoaded', files.length);
     }
   } catch (_) { /* demo images unavailable — user loads their own */ }
 })();

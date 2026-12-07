@@ -2,6 +2,9 @@
 A web-based version of the Canpeo tool to simply drop images to be analyzed.
 
 
+New in version 1.4.0
+- Interface available in English, Spanish and Portuguese (EN / ES / PT switch in the menu bar)
+
 New in version 1.3.1
 - ~1 MPx option now resizes images to a 1280 px long side (was a ~1 MP pixel count)
 - Blended images saved as JPEG quality 90 (was 75)
